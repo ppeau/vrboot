@@ -42,8 +42,7 @@ public:
         hits_.clear();
         c_.fill(0, 0, kW, kH, kBg);
         const auto& f = peek::UiFonts::get();
-        f.bold.draw(c_, 40, 96, "VRBOOT", 56, kWhite);
-        f.regular.draw(c_, 40, 146, "SteamVR on your PC", 30, kMuted);
+        header(v);
         if (v.paired) draw_paired(v);
         else draw_pairing(v);
         return c_;
@@ -72,18 +71,48 @@ public:
     }
 
 private:
-    static constexpr Rgba kBg{22, 24, 28, 255}, kCard{36, 39, 46, 255}, kKey{48, 52, 61, 255}, kWhite{240, 242, 245, 255},
-        kMuted{150, 156, 166, 255}, kAccent{26, 159, 255, 255}, kGreen{52, 199, 89, 255}, kAmber{255, 170, 0, 255},
+    static constexpr Rgba kBg{14, 20, 27, 255}, kCard{31, 35, 41, 255}, kKey{42, 48, 56, 255}, kWhite{255, 255, 255, 255},
+        kText{220, 222, 223, 255}, kMuted{139, 146, 154, 255}, kAccent{26, 159, 255, 255}, kGreen{52, 199, 89, 255}, kAmber{255, 170, 0, 255},
         kRed{255, 95, 87, 255}, kDim{90, 95, 105, 255};
+
+    float chip(float x, float y, const std::string& label, Rgba dot, Rgba text) {
+        const auto& f = peek::UiFonts::get();
+        const float h = 56, w = 22 + 16 + 12 + f.regular.width(label, 27) + 24;
+        peek::paint::rrect(c_, x, y, w, h, h / 2, kCard);
+        peek::paint::circle(c_, x + 30, y + h / 2, 8, dot);
+        f.regular.draw(c_, x + 50, y + h / 2 + f.regular.cap_height(27) / 2, label, 27, text);
+        return x + w + 14;
+    }
+    void header(const View& v) {
+        const auto& f = peek::UiFonts::get();
+        const float m = 40, cy = 120;
+        f.bold.draw(c_, m, 92, "VRBOOT", 52, kWhite);
+        float x = m;
+        if (!v.paired) {
+            chip(x, cy, "Not paired", kDim, kMuted);
+        } else {
+            const bool up = v.state != "unreachable" && v.state != "checking" && !v.state.empty();
+            x = chip(x, cy, v.pc_name, up ? kGreen : v.state == "unreachable" ? kRed : kDim, kText);
+            const Rgba d = v.state == "running" ? kGreen : v.state == "starting" || v.state == "stopping" ? kAmber : kDim;
+            chip(x, cy, v.state == "running" ? "SteamVR" : v.state == "stopped" ? "SteamVR off" : "SteamVR", d, kText);
+        }
+        const float tall = f.bold.cap_height(52), per = f.regular.cap_height(100) / 100;
+        const float size = tall / (2.5f * per), cap = per * size, top = cy + (56 - tall) / 2;
+        const std::string l1 = "for Steam Frame", l2 = "by NonameVR";
+        f.regular.draw(c_, kW - m - f.regular.width(l1, size), top + cap, l1, size, kAccent);
+        f.regular.draw(c_, kW - m - f.regular.width(l2, size), top + tall, l2, size, kMuted);
+    }
 
     void center(const peek::UiFont& font, float cx, float base, const std::string& t, float px, Rgba col) {
         font.draw(c_, cx - font.width(t, px) / 2, base, t, px, col);
     }
 
     void button(float x, float y, float w, float h, const std::string& label, Rgba fill, Rgba text, Action a, bool on) {
-        peek::paint::rrect(c_, x, y, w, h, h / 2, on ? fill : kCard);
+        const bool armed = fill.r == kAmber.r && fill.g == kAmber.g;
+        peek::paint::rrect(c_, x, y, w, h, 20, armed ? kAmber : on ? kKey : kCard);
         const auto& f = peek::UiFonts::get();
-        center(f.bold, x + w / 2, y + h / 2 + f.bold.cap_height(40) / 2, label, 40, on ? text : kDim);
+        (void)text;
+        center(f.bold, x + w / 2, y + h / 2 + f.bold.cap_height(36) / 2, label, 36, armed ? Rgba{20, 20, 20, 255} : on ? fill : kDim);
         if (on) hits_.push_back({x, y, w, h, a});
     }
 
@@ -93,7 +122,7 @@ private:
 
     void draw_paired(const View& v) {
         const auto& f = peek::UiFonts::get();
-        peek::paint::rrect(c_, 40, 190, kW - 80, 200, 28, kCard);
+        peek::paint::rrect(c_, 40, 200, kW - 80, 200, 20, kCard);
         Rgba dot = kDim;
         std::string title = "Checking…";
         if (v.state == "running") dot = kGreen, title = "SteamVR is running";
@@ -101,32 +130,34 @@ private:
         else if (v.state == "starting") dot = kAmber, title = "SteamVR is starting…";
         else if (v.state == "stopping") dot = kAmber, title = "SteamVR is stopping…";
         else if (v.state == "unreachable") dot = kRed, title = "PC not reachable";
-        peek::paint::circle(c_, 100, 290, 26, dot);
-        f.bold.draw(c_, 150, 290, title, 42, kWhite);
-        f.regular.draw(c_, 150, 340, v.state == "unreachable" ? "Is vrboot running on " + v.pc_name + "?" : "on " + v.pc_name, 30,
+        peek::paint::circle(c_, 100, 300, 26, dot);
+        f.bold.draw(c_, 150, 300, title, 42, kWhite);
+        f.regular.draw(c_, 150, 350, v.state == "unreachable" ? "Is vrboot running on " + v.pc_name + "?" : "on " + v.pc_name, 30,
                        kMuted);
 
         const bool idle = !v.busy && v.state != "starting" && v.state != "stopping";
         const float x = 40, w = kW - 80, h = 130;
-        button(x, 440, w, h, "Start SteamVR", kGreen, Rgba{10, 30, 15, 255}, Action::Start, idle && v.state == "stopped");
-        button(x, 600, w, h, armed_label(v, Action::Restart, "Restart SteamVR", "restart"),
+        button(x, 440, w, 110, "Start SteamVR", kGreen, Rgba{10, 30, 15, 255}, Action::Start, idle && v.state == "stopped");
+        button(x, 566, w, 110, armed_label(v, Action::Restart, "Restart SteamVR", "restart"),
                v.armed == Action::Restart ? kAmber : kAccent, Rgba{255, 255, 255, 255}, Action::Restart, idle && v.state == "running");
-        button(x, 760, w, h, armed_label(v, Action::Stop, "Stop SteamVR", "stop"), v.armed == Action::Stop ? kAmber : kRed,
+        button(x, 692, w, 110, armed_label(v, Action::Stop, "Stop SteamVR", "stop"), v.armed == Action::Stop ? kAmber : kRed,
                Rgba{255, 255, 255, 255}, Action::Stop, idle && v.state == "running");
 
-        if (!v.message.empty()) center(f.regular, kW / 2.0f, 950, v.message, 30, v.message_bad ? kRed : kMuted);
+        if (!v.message.empty()) center(f.regular, kW / 2.0f, 880, v.message, 30, v.message_bad ? kRed : kMuted);
         const std::string forget = v.armed == Action::Forget ? "Tap again to forget " + v.pc_name : "Forget this PC";
         const float fw = f.regular.width(forget, 28) + 40;
-        f.regular.draw(c_, kW / 2.0f - fw / 2 + 20, 1050, forget, 28, v.armed == Action::Forget ? kAmber : kMuted);
-        hits_.push_back({kW / 2.0f - fw / 2, 1010, fw, 60, Action::Forget});
+        (void)fw;
+        peek::paint::rrect(c_, 40, 960, kW - 80, 100, 20, v.armed == Action::Forget ? kAmber : kKey);
+        center(f.bold, kW / 2.0f, 1010 + f.bold.cap_height(34) / 2, forget, 34, v.armed == Action::Forget ? Rgba{20, 20, 20, 255} : kMuted);
+        hits_.push_back({40, 960, kW - 80.0f, 100, Action::Forget});
     }
 
     void draw_pairing(const View& v) {
         const auto& f = peek::UiFonts::get();
-        peek::paint::rrect(c_, 40, 180, kW - 80, 210, 28, kCard);
-        f.bold.draw(c_, 72, 240, "Pair with your PC", 38, kWhite);
-        f.regular.draw(c_, 72, 296, "1. On the PC, click the vrboot icon next to the clock", 27, kMuted);
-        f.regular.draw(c_, 72, 344, "2. Choose \"Pair a Steam Frame\", type the code here", 27, kMuted);
+        peek::paint::rrect(c_, 40, 196, kW - 80, 200, 20, kCard);
+        f.bold.draw(c_, 72, 252, "Pair with your PC", 38, kWhite);
+        f.regular.draw(c_, 72, 306, "1. On the PC, click the vrboot icon next to the clock", 27, kMuted);
+        f.regular.draw(c_, 72, 352, "2. Choose \"Pair a Steam Frame\", type the code here", 27, kMuted);
 
         Rgba dot = kDim;
         std::string line = "Looking for your PC…";

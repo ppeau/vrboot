@@ -9,6 +9,8 @@
 - **On the Frame:** a *vrboot* panel in the SteamVR dashboard, started with SteamVR.
 - Pair once with a 6-digit code shown on the PC. After that only your Frame can use it.
 - Local network only: nothing goes through the internet.
+- Works on its own, and inside [handpeek](https://github.com/ppeau/handpeek): its panel can start or restart SteamVR
+  on the PC through vrboot (see *With handpeek*).
 
 > Unofficial. Not affiliated with or endorsed by Valve.
 
@@ -50,18 +52,33 @@ The *vrboot* panel appears in the SteamVR dashboard and starts with SteamVR from
 ## Pair (once)
 
 1. On the PC: click the vrboot icon > **Pair a Steam Frame (show a code)**.
-2. On the Frame: open the *vrboot* panel in the dashboard and type the code (2 minutes, 5 tries).
+2. On the Frame: open the *vrboot* panel in the dashboard and type the code (2 minutes, 5 tries). From handpeek,
+   **Pair** in its panel opens this keypad.
 
 ## Use
 
 Open the *vrboot* panel in the dashboard:
 
+- At the top, the status chips: your PC (green: reachable, red: not reachable) and SteamVR on it (green: running,
+  orange: starting or stopping, grey: stopped).
 - **Start SteamVR** when it is stopped on the PC.
 - **Restart SteamVR** or **Stop SteamVR** when it runs: tap twice (the first tap asks *Tap again*).
+- **Forget this PC** (tap twice) to pair with another PC.
 
 Stopping SteamVR closes the PC games that use it.
 
-From a terminal on the Frame, or from another app (handpeek uses it to offer *Start SteamVR on PC*):
+## With handpeek
+
+[handpeek](https://github.com/ppeau/handpeek) (1.1.0 and later) has a *SteamVR on the PC* card under *Quit
+Handpeek*:
+
+- without vrboot on the Frame, **Set up** installs vrboot's Frame part (same as *Install > 2. Steam Frame*); then
+  install vrboot on the PC and **Pair**;
+- once paired, **Start** when SteamVR is stopped on the PC, **Restart** (tap twice) when it runs.
+
+## Command line
+
+From a terminal on the Frame, or from another app:
 
 ```sh
 ~/.local/share/vrboot/bin/vrboot-panel status    # running, stopped, starting, stopping, not_paired or unreachable
