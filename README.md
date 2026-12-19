@@ -1,0 +1,104 @@
+<p align="center"><img src="assets/vrboot.png" width="120" alt="vrboot"></p>
+
+# vrboot
+
+**Start, restart or stop SteamVR on your PC from the Steam Frame**, without taking the headset off.
+
+- **On the PC:** a small icon next to the clock, started with Windows. Its dot shows SteamVR's state:
+  green running, grey stopped, orange starting or stopping.
+- **On the Frame:** a *vrboot* panel in the SteamVR dashboard, started with SteamVR.
+- Pair once with a 6-digit code shown on the PC. After that only your Frame can use it.
+- Local network only: nothing goes through the internet.
+
+> Unofficial. Not affiliated with or endorsed by Valve.
+
+## Install
+
+### 1. PC (Windows)
+
+In PowerShell:
+
+```powershell
+irm https://raw.githubusercontent.com/ppeau/vrboot/main/scripts/install-pc.ps1 -OutFile $env:TEMP\vrboot-install.ps1; powershell -ExecutionPolicy Bypass -File $env:TEMP\vrboot-install.ps1
+```
+
+It puts `vrboot.exe` in `%LOCALAPPDATA%\vrboot`, starts it and makes it start with Windows (untick
+*Start with Windows* in its menu to stop that).
+
+Then let your Frame through Windows Firewall, once: click the vrboot icon > **Allow the Frame through Windows
+Firewall**, and confirm the administrator prompt. It allows vrboot on **private** networks only, port 47821.
+Your home network must be set to *Private* in Windows.
+
+### 2. Steam Frame
+
+In a terminal on the Frame (desktop mode, Konsole), no sudo:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/ppeau/vrboot/main/scripts/install.sh | bash
+```
+
+The *vrboot* panel appears in the SteamVR dashboard and starts with SteamVR from then on.
+
+## Pair (once)
+
+1. On the PC: click the vrboot icon > **Pair a Steam Frame (show a code)**.
+2. On the Frame: open the *vrboot* panel in the dashboard and type the code (2 minutes, 5 tries).
+
+## Use
+
+Open the *vrboot* panel in the dashboard:
+
+- **Start SteamVR** when it is stopped on the PC.
+- **Restart SteamVR** or **Stop SteamVR** when it runs: tap twice (the first tap asks *Tap again*).
+
+Stopping SteamVR closes the PC games that use it.
+
+From a terminal on the Frame, or from another app:
+
+```sh
+~/.local/share/vrboot/bin/vrboot-panel status    # running / stopped / starting / stopping
+~/.local/share/vrboot/bin/vrboot-panel start     # also: restart, stop, discover, pair <code>, forget
+```
+
+## How it works
+
+- `start` opens `steam://rungameid/250820` (SteamVR) on the PC.
+- `stop` asks SteamVR to close, waits 10 s, then ends what is left of SteamVR's own programs (`vrserver`,
+  `vrmonitor`, `vrcompositor`, `vrdashboard`, `vrwebhelper`, `vrstartup`). Nothing else.
+- Pairing uses an X25519 key exchange confirmed with the code; the code is never sent. Each command carries an
+  HMAC over a fresh nonce from the PC, so it can't be replayed. The PC answers private network addresses only.
+  Details: [docs/PROTOCOL.md](docs/PROTOCOL.md).
+- The PC keeps its keys encrypted with Windows' DPAPI (`%APPDATA%\vrboot\config.json`); the Frame keeps its key in
+  `~/.config/vrboot/pair`, readable by your user only.
+
+## Files and logs
+
+| | |
+|---|---|
+| PC program | `%LOCALAPPDATA%\vrboot\vrboot.exe` |
+| PC settings, log | `%APPDATA%\vrboot\` (menu: *Open the log folder*) |
+| Frame program | `~/.local/share/vrboot/` |
+| Frame log | `journalctl --user -u vrboot-panel` |
+
+## Uninstall
+
+- **PC:** untick *Start with Windows*, *Quit vrboot*, then delete `%LOCALAPPDATA%\vrboot` and `%APPDATA%\vrboot`.
+  The firewall rules are named *vrboot (Steam Frame, …)* in *Windows Defender Firewall > Inbound rules*.
+- **Frame:** `curl -fsSL https://raw.githubusercontent.com/ppeau/vrboot/main/scripts/install.sh | bash -s -- --uninstall`
+
+## Build
+
+- PC: `cd pc && go build -ldflags "-H windowsgui -s -w" -o ../dist/vrboot.exe .` (Go 1.22+).
+- Frame: `bash scripts/build-frame.sh` on x86_64 Linux or WSL
+  (`sudo apt install -y cmake ninja-build g++-aarch64-linux-gnu`).
+
+## Credits
+
+- Panel drawing and Vulkan overlay textures from [peekengine](https://github.com/ppeau/peekengine) (MIT).
+- [Monocypher](https://monocypher.org) (BSD-2 / CC0), [stb_truetype](https://github.com/nothings/stb) (MIT / public
+  domain), Inter font (SIL OFL), [OpenVR](https://github.com/ValveSoftware/openvr) (BSD-3),
+  [fyne.io/systray](https://github.com/fyne-io/systray) (Apache-2.0), Vulkan headers (Apache-2.0 / MIT).
+
+## License
+
+MIT
