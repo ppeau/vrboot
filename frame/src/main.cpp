@@ -95,12 +95,14 @@ int cli(int argc, char** argv) {
         return 0;
     }
     if (cmd == "status" || cmd == "start" || cmd == "restart" || cmd == "stop") {
+        // One word on stdout for other apps: running, stopped, starting, stopping, not_paired or unreachable.
         if (!p.paired()) {
-            printf("not paired\n");
-            return 1;
+            printf("not_paired\n");
+            return 3;
         }
         std::string err, s = vrboot::command(p, cmd, err);
-        printf("%s\n", s.empty() ? ("error: " + err).c_str() : s.c_str());
+        if (s.empty()) fprintf(stderr, "vrboot: %s\n", err.c_str());
+        printf("%s\n", s.empty() ? (err == "not_paired" || err == "bad_mac" ? "not_paired" : "unreachable") : s.c_str());
         return s.empty() ? 1 : 0;
     }
     fprintf(stderr, "usage: vrboot-panel [--register | discover | status | start | restart | stop | pair <code> | forget]\n");

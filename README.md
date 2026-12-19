@@ -12,6 +12,10 @@
 
 > Unofficial. Not affiliated with or endorsed by Valve.
 
+<p align="center"><img src="assets/panel.png" width="820" alt="The vrboot panel in the SteamVR dashboard: pairing, SteamVR stopped, SteamVR running"></p>
+
+**Windows PC only:** SteamVR doesn't run on macOS.
+
 ## Install
 
 ### 1. PC (Windows)
@@ -23,7 +27,11 @@ irm https://raw.githubusercontent.com/ppeau/vrboot/main/scripts/install-pc.ps1 -
 ```
 
 It puts `vrboot.exe` in `%LOCALAPPDATA%\vrboot`, starts it and makes it start with Windows (untick
-*Start with Windows* in its menu to stop that).
+*Start with Windows* in its menu to stop that). It starts when you log in to Windows: if your PC waits on the
+sign-in screen after a restart, sign in first.
+
+`vrboot.exe` isn't code-signed: if Windows SmartScreen says *Windows protected your PC*, click *More info* > *Run
+anyway*. You can also build it yourself (see *Build*).
 
 Then let your Frame through Windows Firewall, once: click the vrboot icon > **Allow the Frame through Windows
 Firewall**, and confirm the administrator prompt. It allows vrboot on **private** networks only, port 47821.
@@ -53,10 +61,10 @@ Open the *vrboot* panel in the dashboard:
 
 Stopping SteamVR closes the PC games that use it.
 
-From a terminal on the Frame, or from another app:
+From a terminal on the Frame, or from another app (handpeek uses it to offer *Start SteamVR on PC*):
 
 ```sh
-~/.local/share/vrboot/bin/vrboot-panel status    # running / stopped / starting / stopping
+~/.local/share/vrboot/bin/vrboot-panel status    # running, stopped, starting, stopping, not_paired or unreachable
 ~/.local/share/vrboot/bin/vrboot-panel start     # also: restart, stop, discover, pair <code>, forget
 ```
 
