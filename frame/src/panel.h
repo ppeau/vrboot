@@ -11,7 +11,7 @@ namespace vrboot {
 using peek::Canvas;
 using peek::Rgba;
 
-enum class Action { None, Digit, Del, Pair, Start, Restart, Stop, Forget };
+enum class Action { None, Digit, Del, Pair, Start, Restart, Stop, Forget, Autostart };
 
 struct Hit {
     float x, y, w, h;
@@ -32,11 +32,12 @@ struct View {
     Action armed = Action::None;  // waiting for the second tap
     int armed_left = 0;           // seconds
     bool busy = false;            // a request is on its way
+    bool autostart = false;       // "Start with SteamVR" is on
 };
 
 class Panel {
 public:
-    static constexpr int kW = 900, kH = 1100;
+    static constexpr int kW = 900, kH = 1200;
 
     const Canvas& draw(const View& v) {
         hits_.clear();
@@ -45,6 +46,14 @@ public:
         header(v);
         if (v.paired) draw_paired(v);
         else draw_pairing(v);
+        // "Start with SteamVR": off unless the user turns it on
+        const float ay = 1100, ah = 84;
+        peek::paint::rrect(c_, 40, ay, kW - 80, ah, 20, kCard);
+        f.bold.draw(c_, 72, ay + ah / 2 + f.bold.cap_height(30) / 2, "Start with SteamVR", 30, kWhite);
+        const float tw = 104, th = 58, tx = kW - 40 - 28 - tw, ty = ay + (ah - th) / 2;
+        peek::paint::rrect(c_, tx, ty, tw, th, th / 2, v.autostart ? kAccent : kKey);
+        peek::paint::circle(c_, v.autostart ? tx + tw - th / 2 : tx + th / 2, ty + th / 2, th / 2 - 5, kWhite);
+        hits_.push_back({40, ay, kW - 80.0f, ah, Action::Autostart});
         return c_;
     }
 

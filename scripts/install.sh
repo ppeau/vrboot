@@ -42,47 +42,51 @@ rm -rf "$PREFIX/bin" "$PREFIX/lib" "$PREFIX/share"
 cp -r "$TMP/vrboot/." "$PREFIX/"
 say "installed $(cat "$PREFIX/VERSION" 2>/dev/null) in $PREFIX"
 
-# Keep the panel in the dashboard: a user service waits for SteamVR, runs the panel, and runs it again after
-# SteamVR restarts (it never starts SteamVR itself).
-cat > "$PREFIX/run.sh" <<EOF
+# The panel starts when the user starts it: + > Launch a program > vrboot. launch.sh registers it with SteamVR the
+# first time. "Start with SteamVR" in the panel (off unless the user turns it on) adds the user service vrboot.service,
+# which starts the panel once each time SteamVR starts; the marker file keeps that choice across installs.
+cat > "$PREFIX/launch.sh" <<EOF
 #!/bin/sh
-while :; do
-  if pgrep -x vrcompositor >/dev/null 2>&1; then
-    [ -f "$PREFIX/.registered" ] || { "$PREFIX/bin/vrboot-panel" --register && touch "$PREFIX/.registered"; }
-    "$PREFIX/bin/vrboot-panel"
-  fi
-  sleep 5
-done
+[ -f "$PREFIX/.registered" ] || { "$PREFIX/bin/vrboot-panel" --register && touch "$PREFIX/.registered"; }
+exec "$PREFIX/bin/vrboot-panel"
 EOF
-chmod +x "$PREFIX/run.sh"
+chmod +x "$PREFIX/launch.sh"
+rm -f "$PREFIX/run.sh"
 mkdir -p "$(dirname "$UNIT")" "$(dirname "$DESKTOP")"
-cat > "$UNIT" <<EOF
+if [ -f "$HOME/.config/vrboot/autostart" ]; then
+  cat > "$UNIT" <<'EOF'
 [Unit]
-Description=vrboot panel in the SteamVR dashboard
-StartLimitIntervalSec=0
+Description=Start vrboot with SteamVR (turned on in vrboot's panel)
 
 [Service]
-ExecStart=$PREFIX/run.sh
+ExecStart=/bin/sh -c 'last=; while :; do p=$$(pgrep -x vrcompositor | head -n1); if [ -n "$$p" ] && [ "$$p" != "$$last" ]; then last=$$p; sleep 8; systemctl --user -q is-active vrboot-panel.service || /usr/bin/systemd-run --user --unit=vrboot-panel --collect %h/.local/share/vrboot/launch.sh; fi; sleep 3; done'
 Restart=always
 RestartSec=5
 
 [Install]
 WantedBy=default.target
 EOF
-# Also in the Frame's menu (+ > Launch a program > vrboot), to bring the panel back by hand.
+  systemctl --user daemon-reload
+  systemctl --user enable vrboot.service >/dev/null 2>&1
+else
+  # vrboot 1.1.1 and earlier always kept the panel in the dashboard: no longer, unless the user turns it on
+  systemctl --user disable vrboot.service >/dev/null 2>&1 || true
+  rm -f "$UNIT"
+  systemctl --user daemon-reload
+fi
+# In the Frame's menu (+ > Launch a program > vrboot): the user starts the panel from there.
 cat > "$DESKTOP" <<EOF
 [Desktop Entry]
 Type=Application
 Name=vrboot
 Comment=Start or restart SteamVR on your PC
-Exec=/usr/bin/systemctl --user restart vrboot.service
+Exec=/usr/bin/systemd-run --user --unit=vrboot-panel --collect $PREFIX/launch.sh
 Icon=$PREFIX/share/vrboot/vrboot.png
 Terminal=false
 Categories=Utility;
 EOF
 rm -f "$PREFIX/.registered"
-systemctl --user daemon-reload
-systemctl --user enable vrboot.service >/dev/null 2>&1
-systemctl --user restart vrboot.service
-say "the vrboot panel is in the SteamVR dashboard, and starts with SteamVR from now on"
-say "it is also in the Frame's menu: + > Launch a program > vrboot"
+if [ -x "$HOME/.local/share/handpeek/current/bin/handpeek-holes" ]; then
+  say "handpeek can now start or restart SteamVR on the PC from its panel"
+fi
+say "start the vrboot panel from the Frame's menu: + > Launch a program > vrboot"

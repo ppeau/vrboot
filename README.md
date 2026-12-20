@@ -6,8 +6,9 @@
 
 - **On the PC:** a small icon next to the clock, started with Windows. Its dot shows SteamVR's state:
   green running, grey stopped, orange starting or stopping.
-- **On the Frame:** a *vrboot* panel in the SteamVR dashboard, started with SteamVR (and again after SteamVR
-  restarts), also in the Frame's menu: **+ › Launch a program › vrboot**. Its icon in the dashboard's bar shows
+- **On the Frame:** a *vrboot* panel in the SteamVR dashboard, started from the Frame's menu:
+  **+ › Launch a program › vrboot**. It starts with SteamVR only if you turn on **Start with SteamVR** in it. With
+  handpeek, you can do all of this from handpeek's panel instead (see *With handpeek*). Its icon in the dashboard's bar shows
   SteamVR's state on the PC with a square like SteamVR's own: green running, orange starting or stopping, red
   stopped, none when the PC can't be reached.
 - Pair once with a 6-digit code shown on the PC. After that only your Frame can use it.
@@ -50,9 +51,8 @@ In a terminal on the Frame (desktop mode, Konsole), no sudo:
 curl -fsSL https://raw.githubusercontent.com/ppeau/vrboot/main/scripts/install.sh | bash
 ```
 
-The *vrboot* panel appears in the SteamVR dashboard. From then on it starts with SteamVR, and comes back after
-SteamVR restarts (a small user service, `vrboot.service`, waits for SteamVR; it never starts SteamVR itself). It
-is also in the Frame's menu: **+ › Launch a program › vrboot**, to bring it back by hand.
+Start the panel from the Frame's menu: **+ › Launch a program › vrboot**. It appears in the SteamVR dashboard
+until you close it (its icon in the bar > **Close**) or SteamVR stops.
 
 ## Pair (once)
 
@@ -69,6 +69,9 @@ Open the *vrboot* panel in the dashboard:
 - **Start SteamVR** when it is stopped on the PC.
 - **Restart SteamVR** or **Stop SteamVR** when it runs: tap twice (the first tap asks *Tap again*).
 - **Forget this PC** (tap twice) to pair with another PC.
+- **Start with SteamVR** (off at first): on, the panel starts each time SteamVR starts on the Frame (a small user
+  service, `vrboot.service`, waits for SteamVR; it never starts SteamVR itself). If you close the panel, it stays
+  closed until SteamVR starts again.
 
 Stopping SteamVR closes the PC games that use it.
 
@@ -90,6 +93,9 @@ Handpeek*:
 - without vrboot on the Frame, **Set up** installs vrboot's Frame part (same as *Install > 2. Steam Frame*); then
   install vrboot on the PC and **Pair**;
 - once paired, **Start** when SteamVR is stopped on the PC, **Restart** (tap twice) when it runs.
+
+With handpeek you don't need the vrboot panel on the Frame: handpeek's panel starts or restarts SteamVR on the PC
+through vrboot, even when the vrboot panel is closed.
 
 ## Command line
 
@@ -118,7 +124,7 @@ From a terminal on the Frame, or from another app:
 | PC program | `%LOCALAPPDATA%\vrboot\vrboot.exe` |
 | PC settings, log | `%APPDATA%\vrboot\` (menu: *Open the log folder*) |
 | Frame program | `~/.local/share/vrboot/` |
-| Frame service, menu entry | `~/.config/systemd/user/vrboot.service`, `~/.local/share/applications/vrboot.desktop` |
+| Frame menu entry, Start with SteamVR | `~/.local/share/applications/vrboot.desktop`, `~/.config/systemd/user/vrboot.service` (only when on) |
 | Frame log | `journalctl --user -u vrboot` |
 
 ## Uninstall

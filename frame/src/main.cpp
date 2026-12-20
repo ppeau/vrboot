@@ -240,6 +240,45 @@ std::vector<uint8_t> pad_icon(const std::vector<uint8_t>& sq) {
     return out;
 }
 
+// "Start with SteamVR" (off unless the user turns it on in the panel): the user service vrboot.service starts the
+// panel once each time SteamVR starts. Closing the panel keeps it closed until SteamVR starts again. The marker file
+// keeps the choice when vrboot is installed again.
+std::string home_dir() {
+    const char* h = getenv("HOME");
+    return h ? h : "/home/steamos";
+}
+bool autostart_on() {
+    return access((home_dir() + "/.config/vrboot/autostart").c_str(), F_OK) == 0 &&
+           system("/usr/bin/systemctl --user -q is-enabled vrboot.service 2>/dev/null") == 0;
+}
+void set_autostart(bool on) {
+    const std::string mark = home_dir() + "/.config/vrboot/autostart",
+                      unit = home_dir() + "/.config/systemd/user/vrboot.service";
+    if (!on) {
+        unlink(mark.c_str());
+        // "disable" only: stopping the service now would also stop this panel
+        system("/usr/bin/systemctl --user disable vrboot.service >/dev/null 2>&1");
+        log("Start with SteamVR: off");
+        return;
+    }
+    system(("/usr/bin/mkdir -p '" + home_dir() + "/.config/vrboot' '" + home_dir() + "/.config/systemd/user'").c_str());
+    if (FILE* m = fopen(mark.c_str(), "w")) fclose(m);
+    if (FILE* f = fopen(unit.c_str(), "w")) {
+        fprintf(f,
+                "[Unit]\nDescription=Start vrboot with SteamVR (turned on in vrboot's panel)\n\n"
+                "[Service]\nExecStart=/bin/sh -c 'last=; while :; do p=$$(pgrep -x vrcompositor | head -n1); "
+                "if [ -n \"$$p\" ] && [ \"$$p\" != \"$$last\" ]; then last=$$p; sleep 8; "
+                "systemctl --user -q is-active vrboot-panel.service || /usr/bin/systemd-run --user --unit=vrboot-panel "
+                "--collect %%h/.local/share/vrboot/launch.sh; fi; sleep 3; done'\n"
+                "Restart=always\nRestartSec=5\n\n[Install]\nWantedBy=default.target\n");
+        fclose(f);
+    }
+    // "enable" only: the running service would not see this SteamVR start anyway, and this panel is already here
+    const int r = system("/usr/bin/systemctl --user daemon-reload && /usr/bin/systemctl --user enable vrboot.service "
+                         ">/dev/null 2>&1");
+    log("Start with SteamVR: on%s", r == 0 ? "" : " (could not enable the service)");
+}
+
 // A PNG file of an RGBA picture (not compressed: the icon is small), for IVROverlay::SetOverlayFromFile.
 bool write_png(const std::string& path, const uint8_t* rgba, int w, int h) {
     static uint32_t table[256];
@@ -333,6 +372,8 @@ int main(int argc, char** argv) {
     ov->SetOverlayInputMethod(panel_ov, vr::VROverlayInputMethod_Mouse);
     vr::HmdVector2_t scale{static_cast<float>(vrboot::Panel::kW), static_cast<float>(vrboot::Panel::kH)};
     ov->SetOverlayMouseScale(panel_ov, &scale);
+    // "Close" in the panel's menu in the dashboard's bar (like app windows): sends VREvent_OverlayClosed.
+    ov->SetOverlayFlag(panel_ov, vr::VROverlayFlags_EnableControlBarClose, true);
     auto shown_dot = vrboot::Panel::Dot::Grey;  // until the PC answers
     auto show_icon = [&](vrboot::Panel::Dot dot) {
         const std::string file = "/run/user/" + std::to_string(getuid()) + "/vrboot-icon-" + std::to_string(static_cast<int>(dot)) + ".png";
@@ -354,6 +395,7 @@ int main(int argc, char** argv) {
     auto armed_until = steady_clock::now();
     int shown_left = -1;
     bool drawn = false, was_visible = false;
+    bool autostart = autostart_on();
 
     while (!g_stop) {
         vr::VREvent_t ev;
@@ -363,6 +405,11 @@ int main(int argc, char** argv) {
                 g_stop = true;
             }
         while (ov->PollNextOverlayEvent(panel_ov, &ev, sizeof ev)) {
+            if (ev.eventType == vr::VREvent_OverlayClosed) {  // "Close" in the bar
+                log("closed from the dashboard's bar");
+                g_stop = true;
+                continue;
+            }
             if (ev.eventType != vr::VREvent_MouseButtonDown) continue;
             const int x = static_cast<int>(ev.data.mouse.x), y = vrboot::Panel::kH - static_cast<int>(ev.data.mouse.y);
             const vrboot::Hit* h = panel.hit(x, y);
@@ -372,6 +419,7 @@ int main(int argc, char** argv) {
             else if (a == Action::Del && !code.empty()) code.pop_back();
             else if (a == Action::Pair) worker.request("pair:" + code), code.clear();
             else if (a == Action::Start) worker.request("start");
+            else if (a == Action::Autostart) set_autostart(!autostart), autostart = autostart_on();
             else if (a == Action::Restart || a == Action::Stop || a == Action::Forget) {
                 if (armed == a) {  // second tap within 5 s
                     worker.request(a == Action::Restart ? "restart" : a == Action::Stop ? "stop" : "forget");
@@ -407,6 +455,7 @@ int main(int argc, char** argv) {
             vrboot::View v = worker.view();
             if (!v.paired) v.code = code;
             v.armed = armed, v.armed_left = left;
+            v.autostart = autostart;
             const peek::Canvas& c = panel.draw(v);
             vk.upload(panel_tex, c.data(), vrboot::Panel::kW, vrboot::Panel::kH, ov, panel_ov);
             worker.dirty = false, drawn = true;
