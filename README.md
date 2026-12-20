@@ -6,7 +6,8 @@
 
 - **On the PC:** a small icon next to the clock, started with Windows. Its dot shows SteamVR's state:
   green running, grey stopped, orange starting or stopping.
-- **On the Frame:** a *vrboot* panel in the SteamVR dashboard, started with SteamVR.
+- **On the Frame:** a *vrboot* panel in the SteamVR dashboard, started with SteamVR (and again after SteamVR
+  restarts), also in the Frame's menu: **+ › Launch a program › vrboot**.
 - Pair once with a 6-digit code shown on the PC. After that only your Frame can use it.
 - Local network only: nothing goes through the internet.
 - Works on its own, and inside [handpeek](https://github.com/ppeau/handpeek): its panel can start or restart SteamVR
@@ -47,7 +48,9 @@ In a terminal on the Frame (desktop mode, Konsole), no sudo:
 curl -fsSL https://raw.githubusercontent.com/ppeau/vrboot/main/scripts/install.sh | bash
 ```
 
-The *vrboot* panel appears in the SteamVR dashboard and starts with SteamVR from then on.
+The *vrboot* panel appears in the SteamVR dashboard. From then on it starts with SteamVR, and comes back after
+SteamVR restarts (a small user service, `vrboot.service`, waits for SteamVR; it never starts SteamVR itself). It
+is also in the Frame's menu: **+ › Launch a program › vrboot**, to bring it back by hand.
 
 ## Pair (once)
 
@@ -103,7 +106,8 @@ From a terminal on the Frame, or from another app:
 | PC program | `%LOCALAPPDATA%\vrboot\vrboot.exe` |
 | PC settings, log | `%APPDATA%\vrboot\` (menu: *Open the log folder*) |
 | Frame program | `~/.local/share/vrboot/` |
-| Frame log | `journalctl --user -u vrboot-panel` |
+| Frame service, menu entry | `~/.config/systemd/user/vrboot.service`, `~/.local/share/applications/vrboot.desktop` |
+| Frame log | `journalctl --user -u vrboot` |
 
 ## Uninstall
 

@@ -51,7 +51,7 @@ bool register_app() {
     fprintf(f,
             "{\n  \"source\": \"builtin\",\n  \"applications\": [{\n    \"app_key\": \"%s\",\n"
             "    \"launch_type\": \"binary\",\n    \"binary_path_linux\": \"%s\",\n"
-            "    \"is_dashboard_overlay\": true,\n    \"image_path\": \"%s\",\n"
+            "    \"is_dashboard_overlay\": true,\n    \"show_overlay_in_quicklaunch\": true,\n    \"image_path\": \"%s\",\n"
             "    \"strings\": { \"en_us\": { \"name\": \"vrboot\", \"description\": \"Start or restart SteamVR on your PC\" } }\n"
             "  }]\n}\n",
             kAppKey, (dir + "/bin/vrboot-panel").c_str(), (dir + "/share/vrboot/vrboot.png").c_str());
@@ -64,7 +64,7 @@ bool register_app() {
     }
     vr::VRApplications()->RemoveApplicationManifest(manifest.c_str());
     vr::EVRApplicationError ae = vr::VRApplications()->AddApplicationManifest(manifest.c_str(), false);
-    vr::VRApplications()->SetApplicationAutoLaunch(kAppKey, true);  // starts with SteamVR
+    vr::VRApplications()->SetApplicationAutoLaunch(kAppKey, false);  // started by the vrboot user service instead
     log("registered %s: %s", kAppKey, vr::VRApplications()->GetApplicationsErrorNameFromEnum(ae));
     vr::VR_Shutdown();
     return ae == vr::VRApplicationError_None;
