@@ -18,7 +18,7 @@
 
 > Unofficial. Not affiliated with or endorsed by Valve.
 
-<p align="center"><img src="assets/panel.png" width="820" alt="The vrboot panel in the SteamVR dashboard: pairing, SteamVR stopped, SteamVR running"></p>
+<p align="center"><img src="assets/panel.png" width="820" alt="The vrboot panel in the SteamVR dashboard: pairing, SteamVR stopped, SteamVR running, with Start with SteamVR at the bottom"></p>
 
 **Windows PC only:** SteamVR doesn't run on macOS.
 
