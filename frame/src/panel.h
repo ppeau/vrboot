@@ -54,26 +54,59 @@ public:
         return nullptr;
     }
 
-    // The 96x96 icon shown on the dashboard's tab.
-    static std::vector<uint8_t> icon(int n) {
+    // Status colour of the icon: SteamVR on the PC running, starting or stopping, stopped, or not known.
+    enum class Dot { None, Green, Amber, Red, Grey };
+    static Dot dot_for(const View& v) {
+        if (!v.paired) return Dot::Grey;
+        if (v.state == "running") return Dot::Green;
+        if (v.state == "starting" || v.state == "stopping") return Dot::Amber;
+        if (v.state == "stopped") return Dot::Red;
+        return Dot::Grey;  // checking, unreachable
+    }
+
+    // Power symbol: a ring of radius r open at the top, and a bar; t is the half thickness.
+    static void power(Canvas& c, float cx, float cy, float r, float t, Rgba col) {
+        for (int i = 0; i <= 60; ++i) {
+            const float a = (35 + i * (290.0f / 60)) * 3.14159265f / 180;
+            peek::paint::circle(c, cx + r * std::sin(a), cy - r * std::cos(a), t, col);
+        }
+        peek::paint::capsule(c, cx, cy - r * 1.35f, cx, cy - r * 0.15f, t, col);
+    }
+    // Make c transparent wherever m is drawn.
+    static void cut(Canvas& c, const Canvas& m) {
+        uint8_t* p = c.pixels();
+        const uint8_t* q = m.data();
+        for (size_t i = 0, e = static_cast<size_t>(c.width()) * c.height(); i < e; ++i)
+            p[i * 4 + 3] = static_cast<uint8_t>(p[i * 4 + 3] * (255 - q[i * 4 + 3]) / 255);
+    }
+
+    // The 96x96 icon in the dashboard's bottom bar, drawn like SteamVR's own (measured on the headset): a grey
+    // glyph, no background, and a status square in the lower right corner; no square when the PC isn't found.
+    static std::vector<uint8_t> icon(int n, Dot dot = Dot::None) {
         Canvas c(n, n);
         c.fill(0, 0, n, n, Rgba{0, 0, 0, 0});
         const float s = n / 100.0f;
-        peek::paint::rrect(c, 4 * s, 4 * s, 92 * s, 92 * s, 22 * s, kAccent);
-        // power symbol: a ring open at the top and a bar
-        const float cx = 50 * s, cy = 54 * s;
-        for (int i = 0; i <= 60; ++i) {
-            const float a = (-55 + i * (290.0f / 60)) * 3.14159265f / 180;
-            peek::paint::circle(c, cx + 26 * s * std::sin(a), cy - 26 * s * std::cos(a), 4.5f * s, kWhite);
+        const bool badge = dot == Dot::Green || dot == Dot::Amber || dot == Dot::Red;
+        // Layout measured on SteamVR's own bar icons: the glyph fills a box, the square is half the box and centred
+        // on its lower right corner, with a thin transparent gap; glyph box + square are centred in the picture.
+        power(c, 38.5f * s, 45.1f * s, 27.2f * s, 4.5f * s, kIconGlyph);  // glyph box 0..77, 5 lower like SteamVR's
+        if (badge) {  // a transparent gap around the square, a small glyph cut out of it
+            const Rgba b = dot == Dot::Green ? kSteamGreen : dot == Dot::Amber ? kIconOrange : kRed;
+            Canvas gap(n, n), mark(n, n);
+            peek::paint::rrect(gap, 51 * s, 51 * s, 52 * s, 52 * s, 10 * s, kWhite);
+            cut(c, gap);
+            peek::paint::rrect(c, 54 * s, 54 * s, 46 * s, 46 * s, 7 * s, b);  // SteamVR's square size on screen
+            power(mark, 77 * s, 78.8f * s, 10.3f * s, 2.5f * s, kWhite);
+            cut(c, mark);
         }
-        peek::paint::capsule(c, cx, 20 * s, cx, 50 * s, 4.5f * s, kWhite);
         return std::vector<uint8_t>(c.data(), c.data() + static_cast<size_t>(n) * n * 4);
     }
 
 private:
     static constexpr Rgba kBg{14, 20, 27, 255}, kCard{31, 35, 41, 255}, kKey{42, 48, 56, 255}, kWhite{255, 255, 255, 255},
         kText{220, 222, 223, 255}, kMuted{139, 146, 154, 255}, kAccent{26, 159, 255, 255}, kGreen{52, 199, 89, 255}, kAmber{255, 170, 0, 255},
-        kRed{255, 95, 87, 255}, kDim{90, 95, 105, 255};
+        kRed{255, 95, 87, 255}, kDim{90, 95, 105, 255}, kIconOrange{255, 149, 0, 255}, kIconGrey{142, 142, 147, 255},
+        kSteamGreen{89, 191, 64, 255}, kIconGlyph{140, 146, 153, 255};  // Steam's green; SteamVR's glyph grey
 
     float chip(float x, float y, const std::string& label, Rgba dot, Rgba text) {
         const auto& f = peek::UiFonts::get();

@@ -2,6 +2,7 @@
 //   vrboot-panel                 the panel (SteamVR starts it with itself once registered)
 //   vrboot-panel --register      tells SteamVR about the panel (needs SteamVR running)
 //   vrboot-panel discover|status|start|restart|stop|pair <code>|forget    the same from a terminal
+#include <algorithm>
 #include <openvr.h>
 #include <unistd.h>
 
@@ -50,11 +51,12 @@ bool register_app() {
     if (!f) return false;
     fprintf(f,
             "{\n  \"source\": \"builtin\",\n  \"applications\": [{\n    \"app_key\": \"%s\",\n"
-            "    \"launch_type\": \"binary\",\n    \"binary_path_linux\": \"%s\",\n"
+            "    \"launch_type\": \"binary\",\n    \"binary_path_linux\": \"%s\",\n    \"binary_path_linux_arm\": \"%s\",\n"
             "    \"is_dashboard_overlay\": true,\n    \"show_overlay_in_quicklaunch\": true,\n    \"image_path\": \"%s\",\n"
             "    \"strings\": { \"en_us\": { \"name\": \"vrboot\", \"description\": \"Start or restart SteamVR on your PC\" } }\n"
             "  }]\n}\n",
-            kAppKey, (dir + "/bin/vrboot-panel").c_str(), (dir + "/share/vrboot/vrboot.png").c_str());
+            kAppKey, (dir + "/bin/vrboot-panel").c_str(), (dir + "/bin/vrboot-panel").c_str(),
+            (dir + "/share/vrboot/vrboot.png").c_str());
     fclose(f);
     vr::EVRInitError err = vr::VRInitError_None;
     vr::VR_Init(&err, vr::VRApplication_Utility);
@@ -153,7 +155,7 @@ private:
     void run() {
         vrboot::Pairing p = vrboot::load_pairing();
         set([&](vrboot::View& v) { v.paired = p.paired(), v.pc_name = p.pc_name, v.state = "checking", v.found = "searching"; });
-        auto next = steady_clock::now();
+        auto next = steady_clock::now(), bg_next = steady_clock::now();
         for (;;) {
             std::string req;
             {
@@ -162,9 +164,12 @@ private:
                 if (stop_) return;
                 req.swap(req_);
             }
-            if (req.empty() && !visible) {  // nothing to do while nobody looks at the panel
-                next = steady_clock::now() + seconds(1);
-                continue;
+            if (req.empty() && !visible) {  // panel closed: check only every 10 s, for the icon's colour
+                if (steady_clock::now() < bg_next) {
+                    next = steady_clock::now() + seconds(1);
+                    continue;
+                }
+                bg_next = steady_clock::now() + seconds(10);
             }
             if (req.rfind("pair:", 0) == 0) {
                 const std::string code = req.substr(5);
@@ -227,6 +232,66 @@ private:
 
 std::atomic<bool> g_stop{false};
 
+// The bar icon goes out taller than wide, with empty rows on top, so it sits as low as SteamVR's own icons.
+constexpr int kIconW = 96, kIconPad = 20;
+std::vector<uint8_t> pad_icon(const std::vector<uint8_t>& sq) {
+    std::vector<uint8_t> out(static_cast<size_t>(kIconW) * (kIconW + kIconPad) * 4, 0);
+    std::copy(sq.begin(), sq.end(), out.begin() + static_cast<size_t>(kIconW) * kIconPad * 4);
+    return out;
+}
+
+// A PNG file of an RGBA picture (not compressed: the icon is small), for IVROverlay::SetOverlayFromFile.
+bool write_png(const std::string& path, const uint8_t* rgba, int w, int h) {
+    static uint32_t table[256];
+    if (!table[1])
+        for (uint32_t i = 0; i < 256; ++i) {
+            uint32_t c = i;
+            for (int k = 0; k < 8; ++k) c = c & 1 ? 0xEDB88320u ^ (c >> 1) : c >> 1;
+            table[i] = c;
+        }
+    std::vector<uint8_t> out = {0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n'};
+    auto be32 = [](std::vector<uint8_t>& v, uint32_t x) {
+        for (int s = 24; s >= 0; s -= 8) v.push_back(static_cast<uint8_t>(x >> s));
+    };
+    auto chunk = [&](const char* type, const std::vector<uint8_t>& data) {
+        be32(out, static_cast<uint32_t>(data.size()));
+        const size_t from = out.size();
+        out.insert(out.end(), type, type + 4);
+        out.insert(out.end(), data.begin(), data.end());
+        uint32_t c = 0xFFFFFFFFu;
+        for (size_t i = from; i < out.size(); ++i) c = table[(c ^ out[i]) & 0xFF] ^ (c >> 8);
+        be32(out, c ^ 0xFFFFFFFFu);
+    };
+    std::vector<uint8_t> hdr;
+    be32(hdr, static_cast<uint32_t>(w)), be32(hdr, static_cast<uint32_t>(h));
+    hdr.insert(hdr.end(), {8, 6, 0, 0, 0});  // 8 bits, RGBA
+    chunk("IHDR", hdr);
+    std::vector<uint8_t> raw;  // each row: filter byte 0, then the pixels
+    for (int y = 0; y < h; ++y) {
+        raw.push_back(0);
+        raw.insert(raw.end(), rgba + static_cast<size_t>(y) * w * 4, rgba + static_cast<size_t>(y + 1) * w * 4);
+    }
+    std::vector<uint8_t> z = {0x78, 0x01};  // zlib, stored blocks
+    uint32_t a = 1, b = 0;
+    for (uint8_t v : raw) a = (a + v) % 65521, b = (b + a) % 65521;
+    for (size_t i = 0; i < raw.size();) {
+        const size_t n = std::min<size_t>(65535, raw.size() - i);
+        z.push_back(i + n == raw.size() ? 1 : 0);
+        z.push_back(static_cast<uint8_t>(n)), z.push_back(static_cast<uint8_t>(n >> 8));
+        z.push_back(static_cast<uint8_t>(~n)), z.push_back(static_cast<uint8_t>(~n >> 8));
+        z.insert(z.end(), raw.begin() + i, raw.begin() + i + n);
+        i += n;
+    }
+    be32(z, (b << 16) | a);
+    chunk("IDAT", z);
+    chunk("IEND", {});
+    FILE* f = fopen((path + ".tmp").c_str(), "wb");
+    if (!f) return false;
+    const bool ok = fwrite(out.data(), 1, out.size(), f) == out.size();
+    fclose(f);
+    return ok && rename((path + ".tmp").c_str(), path.c_str()) == 0;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -250,8 +315,14 @@ int main(int argc, char** argv) {
         vr::VR_Shutdown();
         return 1;
     }
-    peek::VkTextures::Target panel_tex, thumb_tex;
-    vk.own(panel_tex), vk.own(thumb_tex);
+    // The bar icon goes to SteamVR as a PNG file (SetOverlayFromFile), one per state, not as a Vulkan texture.
+    // Steam's bar on the Frame loads the icon as a web picture and loads it again only when SteamVR sends
+    // VREvent_DashboardThumbChanged. Measured on SteamVR 2.19 (2026-12-20): SetOverlayTexture on the icon sends that
+    // event for the first one or two textures of a run and never again, so the bar kept the first colour.
+    // SetOverlayFromFile sends it every time.
+    peek::VkTextures::Target panel_tex;
+    bool thumb_drawn[5] = {};
+    vk.own(panel_tex);
     vr::VROverlayHandle_t panel_ov = vr::k_ulOverlayHandleInvalid, thumb_ov = vr::k_ulOverlayHandleInvalid;
     if (ov->CreateDashboardOverlay("vrboot.panel", "vrboot", &panel_ov, &thumb_ov) != vr::VROverlayError_None) {
         log("can't add the dashboard panel (already running?)");
@@ -262,8 +333,17 @@ int main(int argc, char** argv) {
     ov->SetOverlayInputMethod(panel_ov, vr::VROverlayInputMethod_Mouse);
     vr::HmdVector2_t scale{static_cast<float>(vrboot::Panel::kW), static_cast<float>(vrboot::Panel::kH)};
     ov->SetOverlayMouseScale(panel_ov, &scale);
-    auto icon = vrboot::Panel::icon(96);
-    vk.upload(thumb_tex, icon.data(), 96, 96, ov, thumb_ov);
+    auto shown_dot = vrboot::Panel::Dot::Grey;  // until the PC answers
+    auto show_icon = [&](vrboot::Panel::Dot dot) {
+        const std::string file = "/run/user/" + std::to_string(getuid()) + "/vrboot-icon-" + std::to_string(static_cast<int>(dot)) + ".png";
+        bool& drawn = thumb_drawn[static_cast<int>(dot)];
+        if (!drawn) {  // the first time in this run: write the file
+            auto icon = pad_icon(vrboot::Panel::icon(kIconW, dot));
+            drawn = write_png(file, icon.data(), kIconW, kIconW + kIconPad);
+        }
+        return drawn && ov->SetOverlayFromFile(thumb_ov, file.c_str()) == vr::VROverlayError_None;
+    };
+    show_icon(shown_dot);
     log("started");
 
     vrboot::Panel panel;
@@ -315,6 +395,14 @@ int main(int argc, char** argv) {
         }
         if (left != shown_left) shown_left = left, worker.dirty = true;
 
+        {  // the icon's colour follows SteamVR's state on the PC
+            const auto dot = vrboot::Panel::dot_for(worker.view());
+            if (dot != shown_dot) {
+                const bool ok = show_icon(dot);
+                log("icon: state %d%s", static_cast<int>(dot), ok ? "" : " (not shown)");
+                shown_dot = dot;
+            }
+        }
         if ((worker.dirty && visible) || !drawn) {
             vrboot::View v = worker.view();
             if (!v.paired) v.code = code;

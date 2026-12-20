@@ -7,7 +7,9 @@
 - **On the PC:** a small icon next to the clock, started with Windows. Its dot shows SteamVR's state:
   green running, grey stopped, orange starting or stopping.
 - **On the Frame:** a *vrboot* panel in the SteamVR dashboard, started with SteamVR (and again after SteamVR
-  restarts), also in the Frame's menu: **+ › Launch a program › vrboot**.
+  restarts), also in the Frame's menu: **+ › Launch a program › vrboot**. Its icon in the dashboard's bar shows
+  SteamVR's state on the PC with a square like SteamVR's own: green running, orange starting or stopping, red
+  stopped, none when the PC can't be reached.
 - Pair once with a 6-digit code shown on the PC. After that only your Frame can use it.
 - Local network only: nothing goes through the internet.
 - Works on its own, and inside [handpeek](https://github.com/ppeau/handpeek): its panel can start or restart SteamVR
@@ -69,6 +71,16 @@ Open the *vrboot* panel in the dashboard:
 - **Forget this PC** (tap twice) to pair with another PC.
 
 Stopping SteamVR closes the PC games that use it.
+
+The panel's icon in the dashboard's bar shows the same state without opening it (checked every 10 s while the
+panel is closed), with a square like SteamVR's own:
+
+<p align="center"><img src="assets/icons.png" width="600" alt="vrboot's icon: green square, orange square, red square, no square"></p>
+
+- **Green:** SteamVR runs on the PC.
+- **Orange:** SteamVR is starting or stopping.
+- **Red:** SteamVR is stopped.
+- **No square:** the PC can't be reached, or the Frame isn't paired yet.
 
 ## With handpeek
 
